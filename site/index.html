@@ -63,7 +63,7 @@ h1{font-family:var(--f-display);font-weight:700;font-size:1.35rem;letter-spacing
 .ticker:hover .track{animation-play-state:paused}
 .titem{display:flex;gap:7px;align-items:baseline;padding:0 18px;border-right:1px solid var(--line);font-size:.82rem;white-space:nowrap}
 .titem b{font-weight:500;color:var(--muted)}
-.titem.news b{color:var(--accent)}
+.titem.tnews b{color:var(--accent)}
 .titem span{white-space:nowrap}
 .titem{flex:none}
 @keyframes run{from{transform:translateX(0)}to{transform:translateX(-50%)}}
@@ -558,7 +558,7 @@ function renderTicker(){
   items.forEach((it,i) => { mix.push(it); if ((i+1)%6===0 && h<heads.length) mix.push(heads[h++]); });
   while (h < heads.length) mix.push(heads[h++]);
   for (let rep=0; rep<2; rep++) for (const [n,v,c2,dd] of mix){
-    const s = el("span","titem"+(dd==="news"?" news":"")); s.appendChild(el("b",null,n)); s.appendChild(el("span",dd==="news"?null:"num",v)); if (c2) s.appendChild(el("span","num "+dd,c2)); if (rep) s.setAttribute("aria-hidden","true"); track.appendChild(s);
+    const s = el("span","titem"+(dd==="news"?" tnews":"")); s.appendChild(el("b",null,n)); s.appendChild(el("span",dd==="news"?null:"num",v)); if (c2) s.appendChild(el("span","num "+dd,c2)); if (rep) s.setAttribute("aria-hidden","true"); track.appendChild(s);
   }
   track.style.setProperty("--dur", Math.max(60, mix.length*4.5)+"s");
 }
