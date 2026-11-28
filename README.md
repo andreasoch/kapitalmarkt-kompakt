@@ -1,0 +1,2 @@
+# kapitalmarkt-kompakt
+Kapitalmarkt App
