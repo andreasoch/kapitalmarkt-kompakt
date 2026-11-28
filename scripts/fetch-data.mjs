@@ -1,5 +1,6 @@
 // Holt alle Marktdaten und schreibt site/data.json.
 // Läuft in GitHub Actions (Node 20+). Ohne API-Schlüssel.
+// FRED blockiert Abrufe von GitHub-Servern derzeit oft (Stand 28.11.2026); dann bleiben die Kreditspreads ausgeblendet.
 // Schlägt eine Quelle fehl, wird der letzte veröffentlichte Stand dieser Quelle weiterverwendet.
 import { writeFile, mkdir } from "node:fs/promises";
 
@@ -13,14 +14,14 @@ const SOURCES = {
   yb: [spark("query1.finance.yahoo.com", SYMS_B), spark("query2.finance.yahoo.com", SYMS_B)],
   yc: ["https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_3M+SR_1Y+SR_2Y+SR_5Y+SR_10Y+SR_20Y+SR_30Y?lastNObservations=25&format=csvdata&detail=dataonly"],
   dfr: ["https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?lastNObservations=2&format=csvdata&detail=dataonly"],
-  hyeu: [`https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLHE00EHYIOAS&cosd=${cosd}`, "https://fred.stlouisfed.org/data/BAMLHE00EHYIOAS.txt"],
-  hyus: [`https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2&cosd=${cosd}`, "https://fred.stlouisfed.org/data/BAMLH0A0HYM2.txt"],
+  hyeu: [`https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLHE00EHYIOAS&cosd=${cosd}`],
+  hyus: [`https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2&cosd=${cosd}`],
   news: ["https://www.tagesschau.de/wirtschaft/finanzen/index~rss2.xml"]
 };
 const HEADERS = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", "Accept": "*/*" };
 
 async function get(url) {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), url.includes("stlouisfed") ? 45000 : 20000);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), url.includes("stlouisfed") ? 10000 : 20000);
   try {
     const r = await fetch(url, { headers: HEADERS, signal: ctl.signal });
     if (!r.ok) throw new Error("HTTP " + r.status);

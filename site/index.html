@@ -458,7 +458,7 @@ function renderRates(){
   for (const [k,lab] of [["^TNX","US-Treasury 10 J."],["^TYX","US-Treasury 30 J."]]){ const d = q(k,{rate:true}); if (d) row(box,lab,"USA", nf(d.v,2)+" %", bps(d.day), dirOf(d.day,0.5), d.series); }
   box.appendChild(el("div","sub-h","Kreditmärkte"));
   for (const [k,lab] of [["hyeu","Euro High Yield"],["hyus","US High Yield"]]){
-    const h = hy(k); if (!h || !h.s || !h.s.length) { row(box,lab,"Risikoaufschlag · Quelle gerade nicht erreichbar","–","–","flat",null); continue; }
+    const h = hy(k); if (!h || !h.s || !h.s.length) continue;
     const v = h.s[h.s.length-1], p = h.s.length>1 ? h.s[h.s.length-2] : v;
     row(box,lab,"Risikoaufschlag (OAS) · "+fmtDate(h.date), nf(v*100,0)+" bp", bps((v-p)*100), dirOf((v-p)*100,0.5), h.s.slice(-23));
   }
