@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Kapitalmarkt kompakt: Aktien, Renten, Devisen und Rohstoffe aus Fondssicht auf einem Bildschirm.">
+<meta name="theme-color" content="#0A1120">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kapitalmarkt">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Kapitalmarkt kompakt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+/* Layout: Börsen-Cockpit. Kopf + Laufband, darunter vier Spalten (Aktien | Renten | Devisen & Rohstoffe | Lage), auf Breitbild ohne Scrollen; schmal: 2 bzw. 1 Spalte */
+:root{
+  color-scheme:dark;
+  --bg:#0A1120; --panel:#101A2C; --panel-2:#14213A; --ink:#E7EDF6; --muted:#8797B0; --line:#1F2C44;
+  --accent:#F2B84B; --us:#7CB4FF; --up:#2FC28B; --down:#F2606B; --flat:#7D8AA0;
+  --f-display:"Sora","Segoe UI",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-num:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--ink)}
+body{font-family:var(--f-body);font-size:13px;line-height:1.4;margin:0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;gap:10px;min-height:100dvh;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px}
+a{color:inherit}
+button{font:inherit;font-size:.8rem;font-weight:500;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[disabled]{opacity:.55;cursor:progress}
+[hidden]{display:none!important}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--flat)}
+
+/* Kopf */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.brand svg{flex:none}
+h1{font-family:var(--f-display);font-weight:700;font-size:1.35rem;letter-spacing:-.01em;margin:0;line-height:1}
+.brand small{display:block;color:var(--muted);font-size:.72rem;margin-top:3px}
+.clock{font-family:var(--f-num);font-size:1.15rem;color:var(--ink)}
+.clock small{font-family:var(--f-body);font-size:.68rem;color:var(--muted);margin-left:4px}
+.markets{display:flex;gap:6px;flex-wrap:wrap}
+.mk{display:flex;align-items:center;gap:6px;font-size:.74rem;padding:3px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+.mk i{width:7px;height:7px;border-radius:50%;background:var(--flat)}
+.mk.open{color:var(--ink)} .mk.open i{background:var(--up);box-shadow:0 0 0 3px color-mix(in srgb,var(--up) 25%,transparent)}
+.status{display:flex;align-items:center;gap:8px;font-size:.76rem;color:var(--muted);flex-wrap:wrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--flat)}
+.dot.live{background:var(--up)} .dot.stale{background:var(--accent)} .dot.err{background:var(--down)}
+
+/* Laufband */
+.ticker{position:relative;overflow:hidden;border-block:1px solid var(--line);background:var(--panel);height:34px;display:flex;align-items:center;
+  mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.track{display:flex;width:max-content;animation:run var(--dur,90s) linear infinite}
+.ticker:hover .track{animation-play-state:paused}
+.titem{display:flex;gap:7px;align-items:baseline;padding:0 18px;border-right:1px solid var(--line);font-size:.82rem;white-space:nowrap}
+.titem b{font-weight:500;color:var(--muted)}
+.titem.news b{color:var(--accent)}
+.titem span{white-space:nowrap}
+.titem{flex:none}
+@keyframes run{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.track{animation:none}.ticker{overflow-x:auto}}
+
+.notice{background:color-mix(in srgb,var(--accent) 16%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:8px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:.84rem;margin-top:8px}
+.notice p{margin:0;flex:1 1 300px;min-width:0}
+
+/* Raster */
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.2fr) minmax(0,.95fr) minmax(0,1fr);gap:10px;min-height:0}
+.col{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;flex:0 0 auto}
+.panel.grow{flex:1 1 auto}
+.ph{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:9px 12px 7px}
+.ph h2{margin:0;font-family:var(--f-display);font-size:.8rem;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+.ph span{font-size:.7rem;color:var(--muted);text-align:right}
+.pb{padding:0 12px 10px;overflow:auto;min-height:0}
+.pf{font-size:.68rem;color:var(--muted);padding:6px 12px 8px;border-top:1px solid var(--line);margin-top:auto}
+
+/* Aktien-Kacheln */
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.tile{--t:0;border-radius:7px;padding:7px 9px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;background:var(--panel-2);transition:background-color .8s}
+.tile.up,.tile.down{color:var(--ink)}
+.tile.up{background:color-mix(in srgb,var(--up) calc(var(--t) * 1%),var(--panel-2))}
+.tile.down{background:color-mix(in srgb,var(--down) calc(var(--t) * 1%),var(--panel-2))}
+.tile .nm{font-weight:600;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .rg{font-size:.64rem;color:color-mix(in srgb,var(--ink) 65%,transparent);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .v{font-size:.86rem;text-align:right}
+.tile .c{font-size:.92rem;font-weight:600;text-align:right;color:var(--ink)}
+.tile .sp .spark path{stroke:color-mix(in srgb,var(--ink) 60%,transparent)}
+.tile.hero{grid-column:1/-1;padding:10px 12px}
+.tile.hero .nm{font-family:var(--f-display);font-size:1.1rem}
+.tile.hero .v{font-size:1.4rem}
+.tile.hero .c{font-size:1.1rem}
+.flash{animation:flash 1.1s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 2px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none}}
+
+/* Zinskurve */
+.curve{width:100%;height:auto;display:block;max-height:190px}
+.curve .grid line{stroke:var(--line);stroke-width:1}
+.curve text{fill:var(--muted);font-family:var(--f-num);font-size:10px}
+.curve .eur{fill:none;stroke:var(--accent);stroke-width:2.4}
+.curve .eur1m{fill:none;stroke:var(--accent);stroke-width:1.3;stroke-dasharray:4 4;opacity:.55}
+.curve .usd{fill:none;stroke:var(--us);stroke-width:2}
+.curve circle.e{fill:var(--accent)} .curve circle.u{fill:var(--us)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.7rem;color:var(--muted);padding:2px 0 6px}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid var(--accent);vertical-align:middle;margin-right:5px}
+.legend i.d{border-top-style:dashed;opacity:.6} .legend i.u{border-color:var(--us)}
+
+/* Listen */
+.rows{display:flex;flex-direction:column}
+.r{display:grid;grid-template-columns:minmax(0,1fr) auto 62px 46px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.sub-h + .r{border-top:0}
+.r .n{min-width:0}
+.r .n b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .n small{display:block;color:var(--muted);font-size:.66rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .v{text-align:right}
+.r .c{text-align:right;font-size:.78rem}
+.sub-h{font-size:.64rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 0 2px}
+.spark{display:block;width:46px;height:20px}
+.spark path{fill:none;stroke:var(--muted);stroke-width:1.3}
+.spark circle.up{fill:var(--up)} .spark circle.down{fill:var(--down)} .spark circle.flat{fill:var(--flat)}
+
+/* Lage */
+.gauge-wrap{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px;align-items:center}
+.gauge{width:140px;height:auto;display:block}
+.gauge .lbl{font-family:var(--f-display);fill:var(--ink);font-size:14px;font-weight:600}
+.gauge .needle{stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;transition:transform 1.2s cubic-bezier(.2,.8,.2,1);transform-origin:75px 78px;transform-box:view-box}
+.factors{display:flex;flex-direction:column;gap:3px;font-size:.74rem;min-width:0}
+.factors div{display:flex;justify-content:space-between;gap:8px}
+.factors span:first-child{color:var(--muted)}
+.brief{font-size:.84rem;line-height:1.5;margin:8px 0 0}
+.brief b{font-weight:600}
+.rank{display:flex;flex-direction:column;gap:3px}
+.bar{display:grid;grid-template-columns:118px minmax(0,1fr) 58px;gap:6px;align-items:center;font-size:.74rem}
+.bar .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.bar .trk{position:relative;height:9px}
+.bar .trk::before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px solid var(--line)}
+.bar .fill{position:absolute;top:0;bottom:0;border-radius:2px;transition:all .9s}
+.bar .fill.up{background:var(--up)} .bar .fill.down{background:var(--down)}
+.bar .num{text-align:right}
+.news{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.news li{padding:5px 0;border-top:1px solid var(--line);font-size:.8rem;line-height:1.35}
+.news li:first-child{border-top:0}
+.news a{text-decoration:none}
+.news a:hover{color:var(--accent);text-decoration:underline}
+.news time{display:block;color:var(--muted);font-size:.66rem;font-family:var(--f-num)}
+
+footer{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;font-size:.68rem;color:var(--muted)}
+footer .ai{color:var(--accent)}
+
+@media (max-height:900px) and (min-width:1200px){.curve{max-height:140px}.r{padding:2px 0}.brief{font-size:.8rem}.legend{padding:0 0 4px}}
+/* Breitbild: alles auf einen Bildschirm */
+@media (min-width:1200px) and (min-height:680px){
+  html,body{height:100%;overflow:hidden}
+  .app{height:100dvh;min-height:0}
+  .panel.grow{flex:1 1 0}
+}
+@media (max-width:1199px){ main{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:720px){
+  main{grid-template-columns:minmax(0,1fr)}
+  .clock{font-size:1rem}
+  .gauge-wrap{grid-template-columns:120px minmax(0,1fr)} .gauge{width:120px}
+  .r{grid-template-columns:minmax(0,1fr) auto 58px 40px}
+  .spark{width:40px}
+  .bar{grid-template-columns:100px minmax(0,1fr) 56px}
+}
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#14213A"/><path d="M6 23 L12 17 L16 20 L22 11 L28 14" fill="none" stroke="#F2B84B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="28" cy="14" r="2.6" fill="#2FC28B"/></svg>
+      <div><h1>Kapitalmarkt kompakt</h1><small>Aktien, Renten, Devisen und Rohstoffe aus Fondssicht</small></div>
+    </div>
+    <div class="markets" id="markets" aria-label="Börsen geöffnet oder geschlossen"></div>
+    <div class="clock" id="clock">--:--<small>Berlin</small></div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Gespeicherter Stand</span>
+      <button id="refresh" type="button">Aktualisieren</button>
+      <button id="install" type="button" hidden>Als App installieren</button></div>
+  </header>
+
+  <div>
+    <div class="ticker" aria-label="Laufband"><div class="track" id="track"></div></div>
+    <div class="notice" id="notice" hidden><p id="noticeText"></p></div>
+  </div>
+
+  <main>
+    <div class="col">
+      <section class="panel grow">
+        <div class="ph"><h2>Aktien weltweit</h2><span>Δ zum Vortag · Farbe nach Stärke</span></div>
+        <div class="pb"><div class="tiles" id="tiles"></div></div>
+        <div class="pf" id="fEq"></div>
+      </section>
+    </div>
+    <div class="col">
+      <section class="panel grow">
+        <div class="ph"><h2>Renten &amp; Zinsen</h2><span>Rendite in % · Δ in Basispunkten</span></div>
+        <div class="pb">
+          <svg class="curve" id="curve" viewBox="0 0 360 170" role="img" aria-label="Zinsstrukturkurve Euro und USA"></svg>
+          <div class="legend"><span><i></i>Euro AAA heute</span><span><i class="d"></i>Euro vor 1 Monat</span><span><i class="u"></i>US-Treasuries</span></div>
+          <div class="rows" id="rates"></div>
+        </div>
+        <div class="pf" id="fRates"></div>
+      </section>
+    </div>
+    <div class="col">
+      <section class="panel">
+        <div class="ph"><h2>Devisen</h2><span>Preis für 1 Euro</span></div>
+        <div class="pb"><div class="rows" id="fx"></div></div>
+      </section>
+      <section class="panel grow">
+        <div class="ph"><h2>Rohstoffe</h2><span>Terminkontrakte</span></div>
+        <div class="pb"><div class="rows" id="cmd"></div></div>
+        <div class="pf" id="fCmd"></div>
+      </section>
+    </div>
+    <div class="col">
+      <section class="panel">
+        <div class="ph"><h2>Marktstimmung</h2><span>Faustregel, kein Anlagesignal</span></div>
+        <div class="pb">
+          <div class="gauge-wrap">
+            <svg class="gauge" viewBox="0 0 150 100" id="gauge" role="img" aria-label="Stimmungsanzeige"></svg>
+            <div class="factors" id="factors"></div>
+          </div>
+          <p class="brief" id="brief"></p>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2>Ein Monat im Vergleich</h2><span>Kursveränderung in %</span></div>
+        <div class="pb"><div class="rank" id="rank"></div></div>
+      </section>
+      <section class="panel grow">
+        <div class="ph"><h2>Schlagzeilen</h2><span>tagesschau.de Finanzen</span></div>
+        <div class="pb"><ul class="news" id="news"></ul></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>Daten werden alle 30 Minuten automatisch geholt. Quellen: Yahoo Finance (verzögert), EZB (Zinskurve AAA, Stand Vortag; Einlagensatz), FRED/ICE (Kreditspreads, Vortag), tagesschau.de (Schlagzeilen). MSCI-Werte über iShares-ETFs in US$. Keine Anlageberatung.</span>
+    <span class="ai">Mit KI gebaut: Claude von Anthropic</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+"use strict";
+const TZ = "Europe/Berlin";
+const SYMS_A = ["^GDAXI","^MDAXI","^STOXX50E","^STOXX","^FCHI","^FTSE","^SSMI","^GSPC","^NDX","^N225","^HSI","URTH","EEM","^VIX"];
+const SYMS_B = ["^IRX","^FVX","^TNX","^TYX","IEAC.L","LQD","HYG","EURUSD=X","EURCHF=X","EURGBP=X","EURJPY=X","EURCNY=X","DX-Y.NYB","GC=F","SI=F","BZ=F","TTF=F","HG=F"];
+const spark = s => "https://query1.finance.yahoo.com/v7/finance/spark?symbols=" + s.map(encodeURIComponent).join(",") + "&range=1mo&interval=1d";
+const COSD = new Date(Date.now() - 45*864e5).toISOString().slice(0,10);
+const SRC = {
+  ya:{url:spark(SYMS_A), cache:{staleTime:25*60e3,gcTime:7*864e5}, every:30*60e3},
+  yb:{url:spark(SYMS_B), cache:{staleTime:25*60e3,gcTime:7*864e5}, every:30*60e3},
+  yc:{url:"https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_3M+SR_1Y+SR_2Y+SR_5Y+SR_10Y+SR_20Y+SR_30Y?lastNObservations=25&format=csvdata&detail=dataonly", cache:{staleTime:6*3600e3,gcTime:7*864e5}},
+  dfr:{url:"https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?lastNObservations=2&format=csvdata&detail=dataonly", cache:{staleTime:12*3600e3,gcTime:7*864e5}},
+  hyeu:{url:"https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLHE00EHYIOAS&cosd="+COSD, cache:{staleTime:12*3600e3,gcTime:7*864e5}},
+  hyus:{url:"https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2&cosd="+COSD, cache:{staleTime:12*3600e3,gcTime:7*864e5}},
+  news:{url:"https://www.tagesschau.de/wirtschaft/finanzen/index~rss2.xml", cache:{staleTime:50*60e3,gcTime:2*864e5}, every:60*60e3}
+};
+
+/* ---------- Gespeicherter Stand vom 28.11.2026, 16:15 Uhr (Rückfall, bis Live-Daten da sind) ---------- */
+const SNAP_AT = Date.UTC(2026,10,28,15,15);
+const SNAP = {
+ y:{
+  "^GDAXI":[25441.24,0.895,[25590.77,25704.02,26039.68,25818.21,25981.09,25864.62,26437.67,26325.01,25820.36,26267.19,26347.45,26662.77,26771.88,26749.95,26598.64,26045.37,25736.24,25463.81,24802.78,25337.27,25017.81,24702.13,25215.52,25441.24]],
+  "^MDAXI":[29705.6,1.509,[30495.47,30425.4,30798.65,30472.32,30855.37,30743.36,31178.27,30891.56,30642.23,31072.75,31034.35,31074.69,30858.13,30699.96,30528.26,30147.34,29878.63,29505.24,28740.31,29296.26,28791.63,28595.47,29263.97,29705.6]],
+  "^STOXX50E":[6089.2,1.238,[6164.69,6167.81,6207.07,6131.31,6176.06,6144.56,6265.71,6231.54,6170.49,6290.45,6327.87,6393.39,6398.98,6386.86,6348.35,6212.11,6154.39,6113.86,5941.95,6074.47,6003.76,5894.46,6014.74,6089.2]],
+  "^STOXX":[643.85,1.079,[636.97,632.74,626.03,636.98,643.85]],
+  "^FCHI":[8156.09,0.584,[8044.84,8040.49,7980.57,8108.74,8156.09]],
+  "^FTSE":[10698.81,0.844,[10480.8,10467.1,10426.9,10609.3,10698.81]],
+  "^SSMI":[14879.97,0.42,[14735.64,14733.89,14664.92,14817.68,14879.97]],
+  "^GSPC":[7297.49,1.597,[7743.98,7720.39,7580.07,7541.4,7568.92,7688.62,7353.73,7376.86,7549.94,7520.93,7619.38,7592.4,7561.67,7416.59,7340.53,7323.63,7175.83,6910.39,7237.17,7201.09,7182.78,7297.49]],
+  "^NDX":[26726.39,2.609,[29813.16,29402.51,28384.85,27989.82,28180.26,28437.17,26629.81,26989.99,27907.63,27740.79,28374.25,28289.19,27943.74,27197.15,27001.78,27116.26,26517.05,25028.98,26746.1,26214.17,26046.9,26726.39]],
+  "^N225":[58711.11,2.108,[63268.37,63954.19,64659.47,63290.11,63081.86,62188.63,61077.9,57434.77,58775.5,60459.58,61248.59,60819.36,61142.35,59662.02,58860.43,59024.28,59444.21,56436.65,58644.63,57011.62,57499.16,58711.11]],
+  "^HSI":[22694.77,2.105,[22383.74,22219.65,21966.01,22226.88,22694.77]],
+  "URTH":[197.66,1.599,[187.43,195.25,194.56,194.55,197.66]],
+  "EEM":[58.1,3.014,[53.84,57.83,56.69,56.4,58.1]],
+  "^VIX":[23.81,-11.157,[17.52,16.91,17.2,19.42,21.15,20.83,16.61,28.18,25.64,19.92,19.46,17.49,18.7,19.3,22.91,25.46,24.56,28.44,35.89,26.62,26.36,28.29,26.8,23.81]],
+  "^IRX":[4.153,-0.048,[4.04,3.995,3.998,3.973,3.982,4.025,4.025,3.987,4.0,4.035,4.115,4.115,4.128,4.122,4.125,4.138,4.145,4.147,4.122,4.147,4.168,4.155,4.153],-0.002],
+  "^FVX":[4.746,1.845,[4.84,4.871,4.801,4.721,4.693,4.743,4.689,4.608,4.648,4.659,4.807,4.827,4.945,4.981,4.935,4.9,4.884,4.866,4.701,4.728,4.712,4.66,4.746],0.086],
+  "^TNX":[4.936,1.815,[4.993,5.045,4.989,4.929,4.894,4.952,4.894,4.837,4.859,4.864,4.983,4.998,5.103,5.154,5.121,5.103,5.066,5.052,4.912,4.918,4.904,4.848,4.936],0.088],
+  "^TYX":[5.325,1.719,[5.303,5.294,5.292,5.235,5.325],0.09],
+  "IEAC.L":[117.16,0.128,[116.97,116.95,117.01,117.01,117.16]],
+  "LQD":[104.0,-0.278,[103.69,103.93,103.79,104.29,104.0]],
+  "HYG":[76.61,0.118,[76.33,76.52,76.43,76.52,76.61]],
+  "EURUSD=X":[1.0939,-0.328,[1.1174,1.113,1.1156,1.1183,1.1157,1.1192,1.1207,1.1235,1.1228,1.1147,1.1222,1.1169,1.1095,1.105,1.1025,1.0998,1.0993,1.0972,1.097,1.0972,1.0908,1.0962,1.097,1.0939]],
+  "EURCHF=X":[0.9138,-0.113,[0.9248,0.9223,0.9236,0.9209,0.9201,0.9161,0.9183,0.9173,0.9156,0.9136,0.9196,0.9214,0.9234,0.9237,0.9251,0.9238,0.9248,0.9254,0.9259,0.9226,0.9179,0.9161,0.9118,0.9138]],
+  "EURGBP=X":[0.8348,-0.258,[0.8373,0.8361,0.8369,0.8358,0.8335,0.8346,0.8342,0.8336,0.8344,0.8344,0.8349,0.8366,0.8356,0.835,0.8341,0.8341,0.8324,0.8345,0.838,0.8378,0.8368,0.836,0.8367,0.8348]],
+  "EURJPY=X":[174.4,-0.153,[176.017,175.792,176.063,176.472,175.918,176.71,177.595,177.909,176.821,176.448,177.295,177.253,177.223,176.659,176.158,175.437,175.335,174.867,175.168,174.374,173.444,174.579,174.654,174.724,174.4]],
+  "EURCNY=X":[7.2513,-0.764,[7.3259,7.2699,7.3054,7.3104,7.3101,7.2513]],
+  "DX-Y.NYB":[104.014,0.337,[104.32,103.81,103.67,104.014]],
+  "GC=F":[3668.5,2.915,[4051.6,4031.4,3898.9,3969.6,3940.4,4073.0,4113.5,4074.9,4114.5,4030.2,4000.5,3885.3,3886.3,3853.0,3864.2,3741.9,3685.5,3515.4,3651.4,3561.9,3535.8,3668.5]],
+  "SI=F":[43.702,7.805,[53.457,52.191,49.097,50.72,49.587,52.12,52.233,51.803,52.564,51.101,51.881,49.972,49.031,46.785,47.288,44.999,44.318,41.035,43.147,40.76,40.052,43.702]],
+  "BZ=F":[90.84,0.221,[115.32,114.88,117.64,104.77,103.6,94.62,98.29,98.32,92.57,91.49,92.76,95.82,95.84,92.44,93.14,91.95,91.98,92.57,89.37,91.4,94.61,90.84]],
+  "TTF=F":[84.85,-2.538,[89.736,91.669,87.303,84.85]],
+  "HG=F":[5.6005,3.302,[6.6415,6.581,6.4585,6.5435,6.3785,6.403,6.249,6.218,6.3285,6.2195,6.2745,6.1825,6.0795,5.9975,5.976,5.6595,5.625,5.477,5.627,5.3625,5.3325,5.6005]]
+ },
+ yc:{date:"2026-11-26", now:{"3M":2.6928,"1Y":2.9669,"2Y":3.0307,"5Y":3.0528,"10Y":3.3053,"20Y":3.6073,"30Y":3.5963}, prev:{"2Y":2.9687,"10Y":3.2592}, m1:{"3M":2.5673,"1Y":2.8826,"2Y":3.0254,"5Y":3.1317,"10Y":3.3736,"20Y":3.6396,"30Y":3.6025}, series:{}},
+ dfr:{date:"2026-11-28", v:2.5, prev:2.5},
+ hyeu:{date:"2026-11-26", s:[3.42,3.38,3.54,3.64,3.63,3.62,3.49,3.48,3.59,3.56,3.54,3.45,3.45,3.49,3.40,3.25,3.21,3.23,3.26,3.26,3.37,3.39,3.37,3.54,3.52,3.56,3.68,3.59]},
+ hyus:null,
+ news:[
+  {t:"Marktbericht: Schnäppchenjagd an der Börse", l:"https://www.tagesschau.de/wirtschaft/finanzen/marktberichte/marktbericht-dax-dow-geldanlage-176.html", d:"2026-11-27T17:30:38Z"},
+  {t:"Anthropics wilde erste Börsenwoche", l:"https://www.tagesschau.de/wirtschaft/finanzen/marktbericht-anthropic-ipo-ki-100.html", d:"2026-11-27T13:44:03Z"},
+  {t:"Kommentar: Hernández de Cos - ein EZB-Chef im Sinne Frankreichs", l:"https://www.tagesschau.de/wirtschaft/finanzen/neuer-ezb-chef-de-cos-geldpolitik-100.html", d:"2026-11-27T13:20:03Z"},
+  {t:"Marktbericht: Aktieninvestoren blicken vorsichtig nach vorn", l:"https://www.tagesschau.de/wirtschaft/finanzen/dax-erholung-chancen-risiken-100.html", d:"2026-11-26T12:04:38Z"},
+  {t:"Wie Trump an Huangs Rückkehr zu Nvidia verdiente", l:"https://www.tagesschau.de/wirtschaft/finanzen/trump-nvidia-aktien-100.html", d:"2026-11-24T14:51:13Z"},
+  {t:"Nvidia hält die Märkte in Atem", l:"https://www.tagesschau.de/wirtschaft/finanzen/marktbericht-nvidia-102.html", d:"2026-11-24T14:01:35Z"}
+ ]
+};
+
+/* ---------- Zustand ---------- */
+const KEYS = Object.keys(SRC);
+const S = {};
+for (const k of KEYS) S[k] = {data:null, at:SNAP_AT, live:false, err:null};
+const LS = "kapitalmarkt-web-v1";
+try { const c = JSON.parse(localStorage.getItem(LS) || "null");
+  if (c) for (const k of KEYS) if (c[k] && c[k].data && c[k].at > SNAP_AT) { S[k].data = c[k].data; S[k].at = c[k].at; }
+} catch(e) {}
+function persist(){ try { const o = {}; for (const k of KEYS) if (S[k].data) o[k] = {data:S[k].data, at:S[k].at}; localStorage.setItem(LS, JSON.stringify(o)); } catch(e) {} }
+
+function Y(sym){ return (S.ya.data && S.ya.data[sym]) || (S.yb.data && S.yb.data[sym]) || SNAP.y[sym] || null; }
+const curveData = () => S.yc.data || SNAP.yc;
+const dfrData = () => S.dfr.data || SNAP.dfr;
+const hy = k => S[k].data || SNAP[k];
+const newsData = () => S.news.data || SNAP.news;
+
+/* ---------- Formatierung ---------- */
+const nf = (v,d) => (v==null||!isFinite(v)) ? "–" : v.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
+const sg = v => v>0 ? "+" : v<0 ? "−" : "±";
+const pct = v => (v==null||!isFinite(v)) ? "–" : sg(v) + nf(Math.abs(v), Math.abs(v)>=10?1:2) + " %";
+const bps = v => (v==null||!isFinite(v)) ? "–" : sg(Math.round(v)) + nf(Math.abs(Math.round(v)),0) + " bp";
+const dirOf = (v,eps) => (v==null||!isFinite(v)||Math.abs(v)<eps) ? "flat" : v>0 ? "up" : "down";
+const fmtDT = ms => new Intl.DateTimeFormat("de-DE",{timeZone:TZ,day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).format(new Date(ms));
+const fmtTime = ms => fmtDT(ms) + " Uhr";
+const fmtDate = iso => { if(!iso) return "–"; const [y,m,d] = iso.slice(0,10).split("-"); return d+"."+m+"."; };
+const el = (tag,cls,txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+function q(sym, opt={}){
+  const r = Y(sym); if (!r) return null;
+  const [p, c, closes, abs] = r;
+  const long = closes && closes.length >= 15;
+  if (opt.rate) {
+    const day = abs != null ? abs*100 : (p - p/(1+c/100))*100;
+    return {v:p, day, m1: long ? (p - closes[0])*100 : null, series:closes};
+  }
+  return {v:p, day:c, m1: long ? (p/closes[0]-1)*100 : null, series:closes};
+}
+function goldEur(){
+  const g = Y("GC=F"), e = Y("EURUSD=X"); if (!g || !e) return null;
+  const n = Math.min(g[2].length, e[2].length), ser = [];
+  for (let i=0;i<n;i++) ser.push(g[2][g[2].length-n+i] / e[2][e[2].length-n+i]);
+  const v = g[0]/e[0], pv = (g[0]/(1+g[1]/100)) / (e[0]/(1+e[1]/100));
+  return {v, day:(v/pv-1)*100, m1: n>=15 ? (v/ser[0]-1)*100 : null, series:ser};
+}
+
+/* ---------- Mini-Kurven ---------- */
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); return e; };
+function sparkSvg(series, cls, w=46, h=20){
+  const s = svgEl("svg",{viewBox:`0 0 ${w} ${h}`, class:"spark", width:w, height:h, "aria-hidden":"true"});
+  if (!series || series.length < 2) return s;
+  const lo = Math.min(...series), hi = Math.max(...series), sp = (hi-lo) || 1;
+  const pts = series.map((v,i) => [1.5 + i*((w-5)/(series.length-1)), 2 + (1-(v-lo)/sp)*(h-4)]);
+  s.appendChild(svgEl("path",{d:"M"+pts.map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" L")}));
+  const e = pts[pts.length-1]; s.appendChild(svgEl("circle",{cx:e[0],cy:e[1],r:2.2,class:cls}));
+  return s;
+}
+const prev = {};
+function markChange(node, key, v){ if (prev[key] != null && prev[key] !== v) node.classList.add("flash"); prev[key] = v; }
+
+/* ---------- Aktien ---------- */
+const EQ = [
+  {k:"^GDAXI", n:"DAX 40", r:"Deutschland · Heimatmarkt", hero:true},
+  {k:"^MDAXI", n:"MDAX", r:"Deutschland"},
+  {k:"^STOXX50E", n:"Euro Stoxx 50", r:"Eurozone"},
+  {k:"^STOXX", n:"Stoxx Europe 600", r:"Europa"},
+  {k:"^FCHI", n:"CAC 40", r:"Frankreich"},
+  {k:"^FTSE", n:"FTSE 100", r:"Großbritannien"},
+  {k:"^SSMI", n:"SMI", r:"Schweiz"},
+  {k:"^GSPC", n:"S&P 500", r:"USA"},
+  {k:"^NDX", n:"Nasdaq 100", r:"USA · Technologie"},
+  {k:"^N225", n:"Nikkei 225", r:"Japan"},
+  {k:"^HSI", n:"Hang Seng", r:"Hongkong · China"},
+  {k:"URTH", n:"MSCI World", r:"Welt · ETF in US$"},
+  {k:"EEM", n:"MSCI Emerging Mkts", r:"Schwellenländer · ETF"}
+];
+function renderEquities(){
+  const box = document.getElementById("tiles"); box.textContent = "";
+  for (const e of EQ){
+    const d = q(e.k), t = el("div","tile"+(e.hero?" hero":""));
+    if (d){ t.classList.add(dirOf(d.day,0.01)); t.style.setProperty("--t", Math.round(10 + Math.min(Math.abs(d.day)/3,1)*45)); }
+    const meta = el("div"); meta.style.minWidth = "0"; meta.appendChild(el("div","nm",e.n)); meta.appendChild(el("div","rg",e.r)); t.appendChild(meta);
+    t.appendChild(el("div","v num", d ? nf(d.v, d.v>=1000?0:2) : "–"));
+    const sp = el("div","sp"); if (d) sp.appendChild(sparkSvg(d.series, dirOf(d.day,0.01), e.hero?160:64, e.hero?26:18)); t.appendChild(sp);
+    t.appendChild(el("div","c num", d ? pct(d.day) : "–"));
+    if (d) markChange(t, e.k, d.v);
+    box.appendChild(t);
+  }
+  document.getElementById("fEq").textContent = srcLine("ya") + " · Kurse verzögert";
+}
+
+/* ---------- Zinskurve ---------- */
+const MATS = [["3M",0.25],["1Y",1],["2Y",2],["5Y",5],["10Y",10],["20Y",20],["30Y",30]];
+function renderCurve(){
+  const svg = document.getElementById("curve"); svg.textContent = "";
+  const c = curveData();
+  const us = [[0.25,Y("^IRX")],[5,Y("^FVX")],[10,Y("^TNX")],[30,Y("^TYX")]].filter(x=>x[1]).map(x=>[x[0], x[1][0]]);
+  const eur = MATS.filter(m => c.now[m[0]]!=null).map(m => [m[1], c.now[m[0]]]);
+  const eur1 = c.m1 ? MATS.filter(m => c.m1[m[0]]!=null).map(m => [m[1], c.m1[m[0]]]) : [];
+  const all = [...eur, ...eur1, ...us].map(p=>p[1]); if (!all.length) return;
+  const lo = Math.floor(Math.min(...all)*2)/2 - 0.25, hi = Math.ceil(Math.max(...all)*2)/2 + 0.25;
+  const L=34, R=350, T=10, B=146;
+  const xs = m => L + (Math.sqrt(m)/Math.sqrt(30))*(R-L);
+  const ys = v => B - (v-lo)/(hi-lo)*(B-T);
+  const g = svgEl("g",{class:"grid"});
+  for (let v = Math.ceil(lo*2)/2; v <= hi; v += 0.5){ g.appendChild(svgEl("line",{x1:L,x2:R,y1:ys(v),y2:ys(v)})); const t = svgEl("text",{x:L-6,y:ys(v)+3,"text-anchor":"end"}); t.textContent = nf(v,1); g.appendChild(t); }
+  for (const [lab,m] of MATS.filter(x=>x[0]!=="1Y")){ const t = svgEl("text",{x:xs(m),y:B+16,"text-anchor":"middle"}); t.textContent = lab.replace("Y"," J").replace("M"," M"); g.appendChild(t); }
+  svg.appendChild(g);
+  const path = (pts, cls) => { if (pts.length<2) return; svg.appendChild(svgEl("path",{class:cls, d:"M"+pts.map(p=>xs(p[0]).toFixed(1)+" "+ys(p[1]).toFixed(1)).join(" L")})); };
+  path(eur1,"eur1m"); path(us,"usd"); path(eur,"eur");
+  for (const p of eur) svg.appendChild(svgEl("circle",{class:"e",cx:xs(p[0]),cy:ys(p[1]),r:2.8}));
+  for (const p of us) svg.appendChild(svgEl("circle",{class:"u",cx:xs(p[0]),cy:ys(p[1]),r:2.8}));
+}
+
+/* ---------- Zeilen ---------- */
+function row(parent, name, sub, valTxt, chgTxt, chgDir, series){
+  const r = el("div","r");
+  const n = el("div","n"); n.appendChild(el("b",null,name)); if (sub) n.appendChild(el("small",null,sub)); r.appendChild(n);
+  r.appendChild(el("div","v num",valTxt));
+  r.appendChild(el("div","c num "+chgDir,chgTxt));
+  r.appendChild(series && series.length>1 ? sparkSvg(series, chgDir) : el("span"));
+  parent.appendChild(r); return r;
+}
+function renderRates(){
+  const box = document.getElementById("rates"); box.textContent = "";
+  const c = curveData(), dfr = dfrData();
+  box.appendChild(el("div","sub-h","Geldpolitik und Staatsanleihen"));
+  row(box,"EZB-Einlagensatz","Leitzins Eurozone", nf(dfr.v,2)+" %", bps((dfr.v-dfr.prev)*100), "flat", null);
+  const eu = (lab,key,sub) => { const v = c.now[key], p = c.prev && c.prev[key]; const d = p!=null ? (v-p)*100 : null; row(box,lab,sub, nf(v,2)+" %", bps(d), dirOf(d,0.5), c.series && c.series[key]); };
+  eu("Euro-Staatsanl. 2 J.","2Y","AAA-Kurve EZB, nahe Bund");
+  eu("Euro-Staatsanl. 10 J.","10Y","AAA-Kurve EZB, nahe Bund");
+  eu("Euro-Staatsanl. 30 J.","30Y","AAA-Kurve EZB");
+  if (c.now["10Y"]!=null && c.now["2Y"]!=null){ const s = (c.now["10Y"]-c.now["2Y"])*100; const ps = c.prev && c.prev["10Y"]!=null && c.prev["2Y"]!=null ? (c.prev["10Y"]-c.prev["2Y"])*100 : null;
+    row(box,"Steilheit 10 J. − 2 J.","Euro, berechnet", nf(s,0)+" bp", ps!=null?bps(s-ps):"–", dirOf(ps!=null?s-ps:null,0.5), null); }
+  for (const [k,lab] of [["^TNX","US-Treasury 10 J."],["^TYX","US-Treasury 30 J."]]){ const d = q(k,{rate:true}); if (d) row(box,lab,"USA", nf(d.v,2)+" %", bps(d.day), dirOf(d.day,0.5), d.series); }
+  box.appendChild(el("div","sub-h","Kreditmärkte"));
+  for (const [k,lab] of [["hyeu","Euro High Yield"],["hyus","US High Yield"]]){
+    const h = hy(k); if (!h || !h.s || !h.s.length) { row(box,lab,"Risikoaufschlag · folgt mit Live-Daten","–","–","flat",null); continue; }
+    const v = h.s[h.s.length-1], p = h.s.length>1 ? h.s[h.s.length-2] : v;
+    row(box,lab,"Risikoaufschlag (OAS) · "+fmtDate(h.date), nf(v*100,0)+" bp", bps((v-p)*100), dirOf((v-p)*100,0.5), h.s.slice(-23));
+  }
+  for (const [k,lab,sub] of [["IEAC.L","Euro-Unternehmensanl.","iShares Core € Corp · ETF"],["LQD","US Investment Grade","iShares iBoxx · ETF"],["HYG","US High Yield","iShares iBoxx · ETF"]]){
+    const d = q(k); if (d) row(box,lab,sub, nf(d.v,2), pct(d.day), dirOf(d.day,0.01), d.series);
+  }
+  renderCurve();
+  document.getElementById("fRates").textContent = "EZB-Kurve vom "+fmtDate(c.date)+" · Einlagensatz "+fmtDate(dfr.date)+" · "+srcLine("yb");
+}
+function renderFxCmd(){
+  const fx = document.getElementById("fx"); fx.textContent = "";
+  for (const [k,lab,sub,d] of [["EURUSD=X","EUR/USD","US-Dollar",4],["EURCHF=X","EUR/CHF","Schweizer Franken",4],["EURGBP=X","EUR/GBP","Britisches Pfund",4],["EURJPY=X","EUR/JPY","Japanischer Yen",2],["EURCNY=X","EUR/CNY","Chinesischer Yuan",4],["DX-Y.NYB","Dollar-Index","US$ gegen 6 Währungen",2]]){
+    const x = q(k); if (x) markChange(row(fx,lab,sub,nf(x.v,d),pct(x.day),dirOf(x.day,0.01),x.series), k, x.v);
+  }
+  const cm = document.getElementById("cmd"); cm.textContent = "";
+  for (const [k,lab,sub,d] of [["GC=F","Gold","US$ je Feinunze",1],["goldeur","Gold in Euro","€ je Feinunze, berechnet",1],["SI=F","Silber","US$ je Feinunze",2],["BZ=F","Rohöl Brent","US$ je Barrel",2],["TTF=F","Erdgas TTF","€ je MWh, Europa",2],["HG=F","Kupfer","US$ je Pfund",3]]){
+    const x = k==="goldeur" ? goldEur() : q(k); if (x) markChange(row(cm,lab,sub,nf(x.v,d),pct(x.day),dirOf(x.day,0.01),x.series), k, x.v);
+  }
+  document.getElementById("fCmd").textContent = srcLine("yb") + " · Kurse verzögert";
+}
+
+/* ---------- Stimmung ---------- */
+function renderMood(){
+  const f = [];
+  const vix = q("^VIX");
+  if (vix) f.push({n:"VIX", v:nf(vix.v,1), s: vix.v<16?1:vix.v>24?-1:0});
+  const h = hy("hyeu");
+  if (h && h.s && h.s.length>10){ const ch = (h.s[h.s.length-1]-h.s[Math.max(0,h.s.length-22)])*100; f.push({n:"Euro-HY-Spread 1M", v:bps(ch), s: ch<-15?1:ch>15?-1:0}); }
+  const w = q("URTH"); const wm = w ? (w.m1 != null ? w.m1 : (w.series && w.series.length>1 ? (w.v/w.series[0]-1)*100 : null)) : null;
+  if (wm != null) f.push({n: w.m1!=null ? "MSCI World 1M" : "MSCI World 5T", v:pct(wm), s: wm>1?1:wm<-1?-1:0});
+  const score = f.reduce((a,b)=>a+b.s,0), max = f.length || 1;
+  const label = score>=2 ? "Risikofreude" : score<=-2 ? "Vorsicht" : "Neutral";
+  const g = document.getElementById("gauge"); g.textContent = "";
+  const cx=75, cy=78, r=58;
+  const arc = (a0,a1,col) => { const p = a => [cx + r*Math.cos(Math.PI*(1-a)), cy - r*Math.sin(Math.PI*(1-a))]; const [x0,y0]=p(a0),[x1,y1]=p(a1);
+    g.appendChild(svgEl("path",{d:`M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`, fill:"none", stroke:col, "stroke-width":11})); };
+  arc(0,0.325,"#F2606B"); arc(0.338,0.662,"#F2B84B"); arc(0.675,1,"#2FC28B");
+  const frac = (score + max) / (2*max);
+  const needle = svgEl("line",{x1:cx,y1:cy,x2:cx,y2:cy-r+14,class:"needle"});
+  needle.style.transform = `rotate(${((frac-0.5)*180).toFixed(1)}deg)`;
+  g.appendChild(needle); g.appendChild(svgEl("circle",{cx,cy,r:5,fill:"#E7EDF6"}));
+  const t = svgEl("text",{x:cx,y:cy+18,"text-anchor":"middle",class:"lbl"}); t.textContent = label; g.appendChild(t);
+  const fb = document.getElementById("factors"); fb.textContent = "";
+  for (const x of f){ const d = el("div"); d.appendChild(el("span",null,x.n)); d.appendChild(el("span","num "+(x.s>0?"up":x.s<0?"down":"flat"), x.v+" "+(x.s>0?"▲":x.s<0?"▼":"●"))); fb.appendChild(d); }
+  const note = el("div"); note.appendChild(el("span",null,"Summe")); note.appendChild(el("span","num",sg(score)+Math.abs(score)+" von ±"+max)); fb.appendChild(note);
+  renderBrief();
+}
+function renderBrief(){
+  const b = document.getElementById("brief"); b.textContent = "";
+  const add = (t,bold) => b.appendChild(bold ? el("b",null,t) : document.createTextNode(t));
+  const dax = q("^GDAXI"), spx = q("^GSPC"), wld = q("URTH"), c = curveData(), us10 = q("^TNX",{rate:true}), eur = q("EURUSD=X"), gold = q("GC=F"), oil = q("BZ=F");
+  if (dax){ add("DAX "); add(pct(dax.day),true); add(" bei "+nf(dax.v,0)+" Punkten"); }
+  if (spx){ add(", S&P 500 "); add(pct(spx.day),true); }
+  if (wld){ add(", MSCI World "); add(pct(wld.day),true); }
+  add(". ");
+  if (c.now["10Y"]!=null){ const d = c.prev&&c.prev["10Y"]!=null ? (c.now["10Y"]-c.prev["10Y"])*100 : null; add("Euro-Anleihen 10 J. "+nf(c.now["10Y"],2)+" % ("+bps(d)+")"); }
+  if (us10){ add(", US-Treasuries "+nf(us10.v,2)+" % ("+bps(us10.day)+")"); }
+  add(". ");
+  if (eur) add("Euro "+nf(eur.v,4)+" US$. ");
+  if (gold){ add("Gold "); add(pct(gold.day),true); }
+  if (oil){ add(", Brent "); add(pct(oil.day),true); add("."); }
+}
+function renderRank(){
+  const items = [["^GDAXI","DAX"],["^STOXX50E","Euro Stoxx 50"],["^GSPC","S&P 500"],["^NDX","Nasdaq 100"],["^N225","Nikkei 225"],["URTH","MSCI World"],["EEM","Schwellenländer"],["IEAC.L","Euro-Untern.-Anl."],["HYG","US High Yield"],["GC=F","Gold"],["BZ=F","Brent"],["EURUSD=X","EUR/USD"]];
+  const data = items.map(([k,n]) => { const d = q(k); return {n, v: d ? d.m1 : null}; }).filter(x => x.v != null).sort((a,b)=>b.v-a.v);
+  const box = document.getElementById("rank"); box.textContent = "";
+  if (!data.length) { box.appendChild(el("div","sub-h","Erscheint mit den ersten Live-Daten")); return; }
+  const mx = Math.max(...data.map(x=>Math.abs(x.v))) || 1;
+  for (const x of data){
+    const r = el("div","bar"); r.appendChild(el("span","lab",x.n));
+    const trk = el("span","trk"), f = el("span","fill "+(x.v>=0?"up":"down")), w = Math.abs(x.v)/mx*50;
+    f.style.width = w+"%"; f.style.left = x.v>=0 ? "50%" : (50-w)+"%"; trk.appendChild(f); r.appendChild(trk);
+    r.appendChild(el("span","num "+(x.v>=0?"up":"down"), pct(x.v))); box.appendChild(r);
+  }
+  const missing = items.length - data.length;
+  if (missing > 0) box.appendChild(el("div","sub-h", missing+" weitere Werte folgen mit den Live-Daten"));
+}
+function renderNews(){
+  const ul = document.getElementById("news"); ul.textContent = "";
+  for (const n of newsData().slice(0,6)){
+    const li = el("li"); li.appendChild(el("time",null, n.d ? fmtDT(Date.parse(n.d)) : ""));
+    if (/^https:\/\//.test(n.l)) { const a = el("a",null,n.t); a.href = n.l; a.target = "_blank"; a.rel = "noopener"; li.appendChild(a); } else li.appendChild(document.createTextNode(n.t));
+    ul.appendChild(li);
+  }
+}
+
+/* ---------- Laufband ---------- */
+function renderTicker(){
+  const track = document.getElementById("track"); track.textContent = "";
+  const items = [];
+  for (const [k,n,d] of [["^GDAXI","DAX",0],["^STOXX50E","Euro Stoxx 50",0],["^STOXX","Stoxx 600",1],["^GSPC","S&P 500",0],["^NDX","Nasdaq 100",0],["^N225","Nikkei",0],["^HSI","Hang Seng",0],["URTH","MSCI World",2],["EEM","Emerging Mkts",2],["^VIX","VIX",2]]){ const x = q(k); if (x) items.push([n, nf(x.v,d), pct(x.day), dirOf(x.day,0.01)]); }
+  const c = curveData(); if (c.now["10Y"]!=null){ const d = c.prev&&c.prev["10Y"]!=null?(c.now["10Y"]-c.prev["10Y"])*100:null; items.push(["Euro 10 J.", nf(c.now["10Y"],2)+" %", bps(d), dirOf(d,0.5)]); }
+  const t10 = q("^TNX",{rate:true}); if (t10) items.push(["US 10 J.", nf(t10.v,2)+" %", bps(t10.day), dirOf(t10.day,0.5)]);
+  for (const [k,n,d] of [["EURUSD=X","EUR/USD",4],["EURCHF=X","EUR/CHF",4],["GC=F","Gold",0],["BZ=F","Brent",2],["TTF=F","Gas TTF",2]]){ const x = q(k); if (x) items.push([n, nf(x.v,d), pct(x.day), dirOf(x.day,0.01)]); }
+  const heads = newsData().slice(0,3).map(n => ["tagesschau", n.t, "", "news"]);
+  const mix = []; let h = 0;
+  items.forEach((it,i) => { mix.push(it); if ((i+1)%6===0 && h<heads.length) mix.push(heads[h++]); });
+  while (h < heads.length) mix.push(heads[h++]);
+  for (let rep=0; rep<2; rep++) for (const [n,v,c2,dd] of mix){
+    const s = el("span","titem"+(dd==="news"?" news":"")); s.appendChild(el("b",null,n)); s.appendChild(el("span",dd==="news"?null:"num",v)); if (c2) s.appendChild(el("span","num "+dd,c2)); if (rep) s.setAttribute("aria-hidden","true"); track.appendChild(s);
+  }
+  track.style.setProperty("--dur", Math.max(60, mix.length*4.5)+"s");
+}
+
+/* ---------- Kopf: Uhr und Börsenzeiten ---------- */
+const EXCH = [["Xetra","Europe/Berlin",540,1050],["London","Europe/London",480,990],["New York","America/New_York",570,960],["Tokio","Asia/Tokyo",540,930]];
+function localParts(tz){ const o = {}; for (const x of new Intl.DateTimeFormat("en-US",{timeZone:tz,weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date())) o[x.type] = x.value; return {wd:o.weekday, min:parseInt(o.hour,10)*60+parseInt(o.minute,10)}; }
+function renderClock(){
+  document.getElementById("clock").firstChild.nodeValue = new Intl.DateTimeFormat("de-DE",{timeZone:TZ,hour:"2-digit",minute:"2-digit"}).format(new Date());
+  const box = document.getElementById("markets"); box.textContent = "";
+  for (const [n,tz,o,c] of EXCH){ const lp = localParts(tz), open = !["Sat","Sun"].includes(lp.wd) && lp.min>=o && lp.min<c;
+    const m = el("span","mk"+(open?" open":"")); m.title = open ? n+": Handel läuft (Feiertage nicht berücksichtigt)" : n+": geschlossen"; m.appendChild(el("i")); m.appendChild(document.createTextNode(n)); box.appendChild(m); }
+}
+
+/* ---------- Status ---------- */
+function srcLine(k){ return (S[k].live ? "Aktuell" : "Gespeichert") + " · abgerufen " + fmtTime(S[k].at) + (S[k].err ? " · letzter Abruf fehlgeschlagen" : ""); }
+function renderStatus(){
+  const dot = document.getElementById("dot"), t = document.getElementById("statusText");
+  const anyLive = KEYS.some(k=>S[k].live), anyErr = KEYS.some(k=>S[k].err), at = Math.max(S.ya.at, S.yb.at);
+  dot.className = "dot" + (anyLive && !anyErr ? " live" : anyLive ? " stale" : anyErr ? " err" : "");
+  t.textContent = (anyLive ? (anyErr ? "Teilweise aktuell · " : "Aktuell · ") : "Stand ") + fmtTime(at);
+}
+function renderAll(){
+  for (const f of [renderEquities, renderRates, renderFxCmd, renderMood, renderRank, renderNews, renderTicker, renderStatus]) { try { f(); } catch(e) { console.error(e); } }
+}
+
+/* ---------- Antworten auswerten ---------- */
+function unwrap(result){
+  let p = result && result.payload;
+  if (typeof p === "string") { try { p = JSON.parse(p); } catch(e) {} }
+  if (p && p.status != null && p.status !== 200) throw new Error("HTTP "+p.status);
+  let body = p && p.body != null ? p.body : p;
+  if (typeof body === "string") { try { body = JSON.parse(body); } catch(e) {} }
+  if (body && body.fetch && body.fetch.httpStatusCode && body.fetch.httpStatusCode !== 200) throw new Error("Quelle meldet HTTP "+body.fetch.httpStatusCode);
+  const text = body && typeof body === "object" ? (body.text != null ? body.text : body.raw) : body;
+  if (typeof text !== "string") throw new Error("Unerwartete Antwort");
+  return text;
+}
+function parseYahoo(text){
+  const j = JSON.parse(text), out = {};
+  for (const it of (j.spark && j.spark.result) || []) {
+    const r = it.response && it.response[0]; if (!r || !r.meta) continue;
+    const m = r.meta, price = Number(m.regularMarketPrice); if (!isFinite(price)) continue;
+    const closes = ((r.indicators && r.indicators.quote && r.indicators.quote[0].close) || []).filter(v => v!=null && isFinite(v));
+    if (closes.length) closes[closes.length-1] = price; else closes.push(price);
+    const chg = Number(m.regularMarketChangePercent != null ? m.regularMarketChangePercent : m.fulldayChangePercent);
+    out[it.symbol] = [price, isFinite(chg)?chg:0, closes, m.fulldayChange!=null ? Number(m.fulldayChange) : undefined];
+  }
+  if (!Object.keys(out).length) throw new Error("Keine Kurse");
+  return out;
+}
+function csvRows(text){
+  const lines = text.trim().split(/\r?\n/), h = lines.shift().split(",");
+  const iK = h.indexOf("KEY"), iT = h.indexOf("TIME_PERIOD"), iV = h.indexOf("OBS_VALUE");
+  return lines.map(l => l.split(",")).map(c => ({key:c[iK], t:c[iT], v:parseFloat(c[iV])})).filter(o => isFinite(o.v)).sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:0);
+}
+function parseYC(text){
+  const by = {};
+  for (const r of csvRows(text)) { const m = /SR_(\w+)$/.exec(r.key); if (m) (by[m[1]] = by[m[1]] || []).push(r); }
+  const out = {now:{}, prev:{}, m1:{}, series:{}, date:""};
+  for (const k in by) { const a = by[k]; out.now[k] = a[a.length-1].v; out.prev[k] = (a.length>1 ? a[a.length-2] : a[a.length-1]).v; out.m1[k] = a[0].v; out.series[k] = a.map(x=>x.v); if (a[a.length-1].t > out.date) out.date = a[a.length-1].t; }
+  if (out.now["10Y"] == null) throw new Error("Keine Zinskurve");
+  return out;
+}
+function parseDFR(text){ const r = csvRows(text); if (!r.length) throw new Error("Kein Einlagensatz"); return {date:r[r.length-1].t, v:r[r.length-1].v, prev:(r.length>1?r[r.length-2]:r[r.length-1]).v}; }
+function parseFred(text){
+  const lines = text.trim().split(/\r?\n/); lines.shift();
+  const pts = lines.map(l => l.split(",")).filter(c => c[1] && isFinite(parseFloat(c[1])));
+  if (!pts.length) throw new Error("Keine Spreads");
+  return {date:pts[pts.length-1][0], s:pts.map(c=>parseFloat(c[1]))};
+}
+function parseNews(text){
+  const out = [];
+  if (/<item[\s>]/.test(text)) {
+    const doc = new DOMParser().parseFromString(text, "text/xml");
+    for (const it of doc.querySelectorAll("item")) { const t = it.querySelector("title"), l = it.querySelector("link"), d = it.querySelector("pubDate"); if (t && l) out.push({t:t.textContent.trim(), l:l.textContent.trim(), d:d ? new Date(d.textContent).toISOString() : ""}); }
+  } else {
+    const L = text.split("\n").map(s => s.trim());
+    for (let i=1; i<L.length; i++) if (/^https:\/\/www\.tagesschau\.de\/\S+\.html$/.test(L[i]) && L[i-1] && !/^https?:/.test(L[i-1])) {
+      const dl = L.slice(i+1, i+6).find(s => /^\d{4}-\d{2}-\d{2}T/.test(s)); out.push({t:L[i-1], l:L[i], d: dl || ""});
+    }
+  }
+  if (!out.length) throw new Error("Keine Schlagzeilen");
+  return out.sort((a,b)=> (b.d||"").localeCompare(a.d||"")).slice(0,10);
+}
+const PARSE = {ya:parseYahoo, yb:parseYahoo, yc:parseYC, dfr:parseDFR, hyeu:parseFred, hyus:parseFred, news:parseNews};
+
+/* ---------- Daten laden: data.json wird von GitHub Actions alle 30 Minuten erzeugt ---------- */
+function notice(text){ document.getElementById("noticeText").textContent = text || ""; document.getElementById("notice").hidden = !text; }
+let lastFetched = null;
+async function loadData(){
+  const b = document.getElementById("refresh"); b.disabled = true; b.textContent = "Lädt …";
+  try {
+    const r = await fetch("data.json?t=" + Date.now(), {cache:"no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    for (const k of KEYS) {
+      const src = j.sources && j.sources[k];
+      if (!src || !src.text) { S[k].err = "fehlt"; continue; }
+      try { S[k].data = PARSE[k](src.text); S[k].live = !src.stale; S[k].err = src.stale ? "veraltet" : null; S[k].at = Date.parse(src.at) || Date.now(); }
+      catch(e) { S[k].err = e.message || "Fehler"; }
+    }
+    lastFetched = j.fetchedAt; persist(); notice("");
+  } catch(e) {
+    notice(navigator.onLine === false ? "Du bist offline. Angezeigt wird der zuletzt geladene Stand." : "Die Daten konnten gerade nicht geladen werden. Angezeigt wird der zuletzt geladene Stand.");
+  } finally { b.disabled = false; b.textContent = "Aktualisieren"; renderAll(); }
+}
+document.getElementById("refresh").addEventListener("click", loadData);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadData(); });
+
+renderAll(); renderClock(); setInterval(renderClock, 20000);
+loadData(); setInterval(loadData, 10*60e3);
+
+/* ---------- Installierbare Web-App ---------- */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; document.getElementById("install").hidden = false; });
+document.getElementById("install").addEventListener("click", async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch(e) {} installEvt = null; document.getElementById("install").hidden = true; });
+})();
+</script>
+</body>
+</html>
