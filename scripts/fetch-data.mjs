@@ -13,19 +13,20 @@ const SOURCES = {
   yb: [spark("query1.finance.yahoo.com", SYMS_B), spark("query2.finance.yahoo.com", SYMS_B)],
   yc: ["https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_3M+SR_1Y+SR_2Y+SR_5Y+SR_10Y+SR_20Y+SR_30Y?lastNObservations=25&format=csvdata&detail=dataonly"],
   dfr: ["https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?lastNObservations=2&format=csvdata&detail=dataonly"],
-  hyeu: [`https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLHE00EHYIOAS&cosd=${cosd}`],
-  hyus: [`https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2&cosd=${cosd}`],
+  hyeu: [`https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLHE00EHYIOAS&cosd=${cosd}`, "https://fred.stlouisfed.org/data/BAMLHE00EHYIOAS.txt"],
+  hyus: [`https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2&cosd=${cosd}`, "https://fred.stlouisfed.org/data/BAMLH0A0HYM2.txt"],
   news: ["https://www.tagesschau.de/wirtschaft/finanzen/index~rss2.xml"]
 };
 const HEADERS = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", "Accept": "*/*" };
 
 async function get(url) {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), url.includes("stlouisfed") ? 45000 : 20000);
   try {
     const r = await fetch(url, { headers: HEADERS, signal: ctl.signal });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const text = await r.text();
     if (!text.trim()) throw new Error("leer");
+    if (url.endsWith(".txt")) { const rows = text.split(/\r?\n/).filter(l => /^\d{4}-\d{2}-\d{2}\s+[\d.]+\s*$/.test(l)); if (!rows.length) throw new Error("keine Werte"); return rows.slice(-45).join("\n"); }
     if (url.includes("finance.yahoo.com")) { const j = JSON.parse(text); if (!j.spark || !j.spark.result || !j.spark.result.length) throw new Error("keine Kurse"); }
     return text;
   } finally { clearTimeout(t); }

@@ -458,7 +458,7 @@ function renderRates(){
   for (const [k,lab] of [["^TNX","US-Treasury 10 J."],["^TYX","US-Treasury 30 J."]]){ const d = q(k,{rate:true}); if (d) row(box,lab,"USA", nf(d.v,2)+" %", bps(d.day), dirOf(d.day,0.5), d.series); }
   box.appendChild(el("div","sub-h","Kreditmärkte"));
   for (const [k,lab] of [["hyeu","Euro High Yield"],["hyus","US High Yield"]]){
-    const h = hy(k); if (!h || !h.s || !h.s.length) { row(box,lab,"Risikoaufschlag · folgt mit Live-Daten","–","–","flat",null); continue; }
+    const h = hy(k); if (!h || !h.s || !h.s.length) { row(box,lab,"Risikoaufschlag · Quelle gerade nicht erreichbar","–","–","flat",null); continue; }
     const v = h.s[h.s.length-1], p = h.s.length>1 ? h.s[h.s.length-2] : v;
     row(box,lab,"Risikoaufschlag (OAS) · "+fmtDate(h.date), nf(v*100,0)+" bp", bps((v-p)*100), dirOf((v-p)*100,0.5), h.s.slice(-23));
   }
@@ -625,8 +625,8 @@ function parseYC(text){
 }
 function parseDFR(text){ const r = csvRows(text); if (!r.length) throw new Error("Kein Einlagensatz"); return {date:r[r.length-1].t, v:r[r.length-1].v, prev:(r.length>1?r[r.length-2]:r[r.length-1]).v}; }
 function parseFred(text){
-  const lines = text.trim().split(/\r?\n/); lines.shift();
-  const pts = lines.map(l => l.split(",")).filter(c => c[1] && isFinite(parseFloat(c[1])));
+  const lines = text.trim().split(/\r?\n/);
+  const pts = lines.map(l => l.trim().split(/[,\s]+/)).filter(c => /^\d{4}-\d{2}-\d{2}$/.test(c[0]) && c[1] && isFinite(parseFloat(c[1])));
   if (!pts.length) throw new Error("Keine Spreads");
   return {date:pts[pts.length-1][0], s:pts.map(c=>parseFloat(c[1]))};
 }
